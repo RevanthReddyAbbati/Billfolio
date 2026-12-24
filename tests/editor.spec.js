@@ -86,13 +86,11 @@ test('mobile, validation, multiple pages and attachments', async ({ page }, info
   await button(page, 'Blue').click()
   for (let i = 0; i < 22; i++) await button(page, 'Duplicate item').last().click()
   await button(page, 'Attachments').click()
-  await page
-    .getByLabel('Attach files')
-    .setInputFiles({
-      name: 'terms.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('Payment in 15 days'),
-    })
+  await page.getByLabel('Attach files').setInputFiles({
+    name: 'terms.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Payment in 15 days'),
+  })
   await expect(page.getByText('terms.txt')).toHaveCount(2)
   const download = page.waitForEvent('download', { timeout: 12000 })
   await button(page, 'Download PDF').click()
@@ -125,13 +123,11 @@ test('advanced tax, shipping, custom formula, logo, signature and saved formats'
   await page.mouse.move(area.x + 30, area.y + 30)
   await page.mouse.up()
   await button(page, 'Use signature').click()
-  await page
-    .getByLabel('Add logo')
-    .setInputFiles({
-      name: 'logo.png',
-      mimeType: 'image/png',
-      buffer: await page.locator('.brand img').screenshot(),
-    })
+  await page.getByLabel('Add logo').setInputFiles({
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: await page.locator('.brand img').screenshot(),
+  })
   await expect(page.getByAltText('Add logo')).toBeVisible()
   await button(page, 'More design options').click()
   page.once('dialog', (dialog) => dialog.accept('My format'))
@@ -146,4 +142,94 @@ test('advanced tax, shipping, custom formula, logo, signature and saved formats'
   await expect(dialog.locator('.paper')).toContainText('IGST')
   await expect(dialog.locator('.sign img')).toBeVisible()
   await page.pdf({ path: info.outputPath('printed.pdf'), preferCSSPageSize: true })
+})
+test.describe('Event design', () => {
+  test.use({ deviceScaleFactor: 2 })
+  test('Event template creates a single A4 invoice with a QR code and numbered rows', async ({
+    page,
+  }, info) => {
+    await page.goto('./')
+    await expect(page.getByText('Saved locally')).toBeVisible()
+    await button(page, 'Event').click()
+    await expect(page.getByLabel('Tax type')).toHaveValue('None')
+    await page.getByLabel('Invoice number').fill('103')
+    await page.getByLabel('Invoice date').fill('2026-05-06')
+    await page.getByLabel('Due date', { exact: true }).fill('2026-05-07')
+    await page.getByLabel('Event', { exact: true }).fill('Summer Showcase')
+    await page.getByPlaceholder('Your business name').fill('Billfolio Studio')
+    await page.getByPlaceholder('Your phone').fill('+91 00000-00001')
+    await page.getByPlaceholder('Client’s business name').fill('River Events')
+    await page.getByLabel('Billed to address').fill('Hyderabad')
+    await page.getByPlaceholder('Client phone').fill('+91 00000-00002')
+    await page
+      .getByLabel('Add logo')
+      .setInputFiles({
+        name: 'logo.png',
+        mimeType: 'image/png',
+        buffer: await page.locator('.brand').screenshot(),
+      })
+    await page.getByRole('switch', { name: 'Show UPI & bank details' }).click()
+    await page.getByLabel('UPI ID for QR code').fill('sample@example')
+    const rows = [
+      ['Set of 4 illustrated prints', 9, 260],
+      ['Engraved tumblers', 9, 1000],
+      ['Pack of 6 stickers', 9, 50],
+      ['Set of 2 phone grips', 10, 130],
+      ['Greeting card, A5, glossy', 12, 23],
+    ]
+    for (const [index, [name, qty, rate]] of rows.entries()) {
+      if (index) await button(page, 'Add item').click()
+      await page.getByPlaceholder('Item name or SKU').nth(index).fill(name)
+      await page.getByLabel('Qty', { exact: true }).nth(index).fill(String(qty))
+      await page.getByLabel('Rate', { exact: true }).nth(index).fill(String(rate))
+    }
+    await button(page, 'Preview').click()
+    const dialog = page.getByRole('dialog')
+    const paper = dialog.locator('.paper.Event')
+    await expect(paper.locator('thead th')).toHaveText(['', 'Item', 'Quantity', 'Rate', 'Amount'])
+    await expect(paper.locator('tbody .serial')).toHaveText(['1.', '2.', '3.', '4.', '5.'])
+    await expect(paper.locator('.grand')).toContainText('₹13,366.00')
+    await expect(paper.locator('.words')).toContainText(
+      'THIRTEEN THOUSAND THREE HUNDRED SIXTY SIX RUPEES ONLY',
+    )
+    await expect(paper.locator('.event-meta')).toContainText('May 06, 2026')
+    await expect(paper.locator('.event-meta')).toContainText('Summer Showcase')
+    await expect(paper.locator('.event-upi img')).toBeVisible()
+    await expect(paper.locator('.electronic')).toBeVisible()
+    await expect(paper.locator('.totals')).not.toContainText('Subtotal')
+    await page.pdf({ path: info.outputPath('print.pdf'), preferCSSPageSize: true })
+    const downloaded = page.waitForEvent('download', { timeout: 12000 })
+    await button(dialog, 'Download PDF').click()
+    await (await downloaded).saveAs(info.outputPath('Event.pdf'))
+    for (const name of ['print.pdf', 'Event.pdf']) {
+      const pdf = await PDFDocument.load(fs.readFileSync(info.outputPath(name)))
+      expect(pdf.getPageCount()).toBe(1)
+      expect(pdf.getPage(0).getHeight()).toBeCloseTo(842, 0)
+    }
+    await button(dialog, 'Close').click()
+    await page.reload()
+    await expect(page.getByLabel('Event', { exact: true })).toHaveValue('Summer Showcase')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await button(page, 'Preview').click()
+    await expect(paper.locator('.grand')).toContainText('₹13,366.00')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  })
+
+  test('changing to Event preserves existing tax and custom fields', async ({ page }) => {
+    await populate(page)
+    await button(page, 'Add custom field').first().click()
+    await page.getByPlaceholder('Field name').fill('Event')
+    await page.getByPlaceholder('Value', { exact: true }).fill('Community Fest')
+    await button(page, 'Event').click()
+    await expect(page.getByLabel('Event', { exact: true })).toHaveValue('Community Fest')
+    await expect(page.getByLabel('Tax type')).toHaveValue('GST')
+    await button(page, 'Preview').click()
+    const paper = page.getByRole('dialog').locator('.paper')
+    await expect(paper.locator('.grand')).toContainText('₹5,310.00')
+    await expect(paper.locator('.event-meta')).toContainText('Community Fest')
+    await button(page, 'Close').click()
+    await button(page, 'Use no tax').click()
+    await button(page, 'Preview').click()
+    await expect(paper.locator('.grand')).toContainText('₹4,500.00')
+  })
 })

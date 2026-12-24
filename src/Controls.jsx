@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { dateLabel, uid, colors } from './model'
+import { eventColor } from './event'
 import { readFile } from './storage'
 export function Button({ icon: Icon, children, className = '', ...attrs }) {
   return (
@@ -222,6 +223,7 @@ export function Party({
   change,
   client,
   shipping = false,
+  showPhone = false,
   icon: Icon,
   same,
   history = [],
@@ -258,6 +260,9 @@ export function Party({
             />
           )}
           <Field placeholder="Address" aria-label={label + ' address'} {...bind('address')} />
+          {showPhone && (
+            <Field placeholder={client ? 'Client phone' : 'Your phone'} {...bind('phone')} />
+          )}
           {more && (
             <>
               <div className="pair">
@@ -268,7 +273,7 @@ export function Party({
                 <Field placeholder="State" list="states" {...bind('state')} />
                 <Field placeholder="Country" {...bind('country')} />
               </div>
-              <Field placeholder="Phone number" {...bind('phone')} />
+              {!showPhone && <Field placeholder="Phone number" {...bind('phone')} />}
               <div className="pair">
                 <Field placeholder="GSTIN" {...bind('gstin')} />
                 <Field placeholder="PAN" {...bind('pan')} />
@@ -285,20 +290,60 @@ export function Party({
   )
 }
 export function Design({ d, set }) {
+  const palette = colors.map((c, i) => (d.style === 'Event' && i === 2 ? eventColor : c))
+  function choose(style) {
+    if (style === d.style) return
+    if (style === 'Event') {
+      const blank =
+        d.status === 'Draft' &&
+        d.items.every((i) => !i.name && i.rate === '') &&
+        !d.payments.length &&
+        !d.charges.length &&
+        !d.to.name &&
+        !d.from.gstin &&
+        !d.inclusive &&
+        !d.reverse &&
+        !d.place &&
+        !d.cess
+      set({
+        style,
+        color: eventColor,
+        previousColor: d.color,
+        ...(blank && d.taxMode === 'GST' ? { taxMode: 'None' } : {}),
+      })
+    } else
+      set({
+        style,
+        ...(d.style === 'Event' && d.color === eventColor
+          ? { color: d.previousColor || colors[0] }
+          : {}),
+      })
+  }
   return (
     <>
       <div className="templateLabel">Template</div>
       <div className="templates" style={{ '--swatch': d.color }}>
-        {['Modern', 'Classic', 'Minimal'].map((s) => (
+        {['Modern', 'Classic', 'Minimal', 'Event'].map((s) => (
           <button
             key={s}
             className={d.style === s ? 'chosen' : ''}
             aria-pressed={d.style === s}
-            onClick={() => set({ style: s })}
+            onClick={() => choose(s)}
           >
             <div className={'mini ' + s}>
               <svg viewBox="0 0 80 100" aria-hidden="true">
-                {s === 'Modern' ? (
+                {s === 'Event' ? (
+                  <g fill={eventColor}>
+                    <rect x="8" y="8" width="23" height="4" rx="1" />
+                    <rect x="8" y="16" width="17" height="2" opacity=".45" />
+                    <rect x="55" y="9" width="16" height="10" rx="2" opacity=".65" />
+                    <path
+                      d="M6 25h32v19H6zM42 25h32v19H42zM8 56h64v8H8zM8 72h64v8H8z"
+                      opacity=".13"
+                    />
+                    <path d="M8 85h9v9H8z" />
+                  </g>
+                ) : s === 'Modern' ? (
                   <>
                     <rect width="80" height="23" fill="var(--swatch)" />
                     <rect x="8" y="9" width="21" height="4" rx="1" fill="white" />
@@ -333,7 +378,7 @@ export function Design({ d, set }) {
                   y="48"
                   width="64"
                   height="7"
-                  fill={s === 'Classic' ? 'var(--swatch)' : '#e4e9ee'}
+                  fill={s === 'Event' ? eventColor : s === 'Classic' ? 'var(--swatch)' : '#e4e9ee'}
                 />
                 {[60, 68, 76].map((y) => (
                   <g key={y} fill="#c7cfd8">
@@ -348,7 +393,7 @@ export function Design({ d, set }) {
                   width="22"
                   height="4"
                   rx="1"
-                  fill={s === 'Minimal' ? '#30394a' : 'var(--swatch)'}
+                  fill={s === 'Event' ? eventColor : s === 'Minimal' ? '#30394a' : 'var(--swatch)'}
                 />
               </svg>
               {d.style === s && (
@@ -363,7 +408,7 @@ export function Design({ d, set }) {
       </div>
       <div className="templateLabel">Accent color</div>
       <div className="colors">
-        {colors.map((color, i) => (
+        {palette.map((color, i) => (
           <button
             key={color}
             aria-label={['Emerald', 'Blue', 'Purple', 'Coral', 'Orange', 'Navy'][i]}
@@ -376,7 +421,7 @@ export function Design({ d, set }) {
         ))}
         <label
           className="colorpicker"
-          style={{ background: colors.includes(d.color) ? '' : d.color }}
+          style={{ background: palette.includes(d.color) ? '' : d.color }}
         >
           <Plus size={16} />
           <input

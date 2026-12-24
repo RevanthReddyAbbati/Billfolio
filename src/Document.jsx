@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useState } from 'react'
-import { money, inWords, dateLabel, gstMode } from './model'
+import { electronicNote, eventLabels, eventDate, upiNote } from './event'
+import { money, inWords, dateLabel, gstMode, defaults } from './model'
 import { bytes, filename } from './storage'
-export function Totals({ d, r }) {
+export function Totals({ d, r, compact = false }) {
   const fmt = (v) => money(v, d.currency)
   return (
     <div className="totals">
@@ -11,10 +12,12 @@ export function Totals({ d, r }) {
           {r.quantity}
         </div>
       )}
-      <div>
-        <span>Subtotal{d.inclusive && d.taxMode !== 'None' ? ' (incl. tax)' : ''}</span>
-        {fmt(r.subtotal)}
-      </div>
+      {!compact && (
+        <div>
+          <span>Subtotal{d.inclusive && d.taxMode !== 'None' ? ' (incl. tax)' : ''}</span>
+          {fmt(r.subtotal)}
+        </div>
+      )}
       {!!r.discount && (
         <div>
           <span>Discount</span>− {fmt(r.discount)}
@@ -77,16 +80,27 @@ const fields = (list) =>
       </div>
     ) : null,
   )
-function Party({ p, label, shipping }) {
+function Party({ p, label, shipping, event }) {
   if (shipping && !['name', 'address', 'phone', 'postcode', 'state', 'city'].some((k) => p[k]))
     return null
   return (
     <div className="keep">
       <h4>{label}</h4>
       <strong>{p.name || (shipping ? '' : 'Business name')}</strong>
-      <div>{[p.address, p.city, p.state, p.postcode, p.country].filter(Boolean).join(', ')}</div>
+      {event ? (
+        <div>
+          {[[p.address, p.city, p.state, p.postcode].filter(Boolean).join(', '), p.country]
+            .filter(Boolean)
+            .join(',\n')}
+        </div>
+      ) : (
+        <div>{[p.address, p.city, p.state, p.postcode, p.country].filter(Boolean).join(', ')}</div>
+      )}
       <div>{p.email}</div>
-      <div>{p.phone}</div>
+      <div>
+        {event && p.phone && <b>Phone: </b>}
+        {p.phone}
+      </div>
       {p.gstin && <div>GSTIN {p.gstin}</div>}
       {p.pan && <div>PAN {p.pan}</div>}
       {fields(p.fields)}
@@ -99,8 +113,18 @@ export function Document({ d, r, qr }) {
     .match(/../g)
     .map((v) => parseInt(v, 16))
   const bright = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 > 152
-  const l = d.labels,
-    fmt = (v) => money(v, d.currency),
+  const event = d.style === 'Event'
+  const l = { ...d.labels }
+  if (event)
+    for (const [key, label] of Object.entries(eventLabels)) {
+      if (l[key] === defaults[key]) l[key] = label
+    }
+  const compact = event && d.taxMode === 'None' && !r.discount && !r.rounding && !r.charges.length
+  const showScan = event && !!qr
+  const bankRows = Object.entries(d.bank).filter(
+    ([key, val]) => val && key !== 'url' && !(showScan && key === 'UPI ID'),
+  )
+  const fmt = (v) => money(v, d.currency),
     gst = d.taxMode === 'GST',
     tax = d.taxMode !== 'None',
     show = (k) => !d.visibility[k] || d.visibility[k] === 'Public'
@@ -112,27 +136,51 @@ export function Document({ d, r, qr }) {
       style={{ '--accent': d.color }}
     >
       {d.letterhead && <img className="letter keep" src={d.letterhead} />}
-      <div className="paper-head keep">
-        <div>{d.logo ? <img src={d.logo} /> : <strong>{d.from.name}</strong>}</div>
-        <div>
-          <h1>{d.title}</h1>
+      {event ? (
+        <div className="paper-head keep">
           <div>
-            {l.number} &nbsp; {d.number}
-          </div>
-          <div>
-            {l.issued} &nbsp; {dateLabel(d.issued)}
-          </div>
-          {d.due && (
-            <div>
-              {l.due} &nbsp; {dateLabel(d.due)}
+            <h1>{d.title}</h1>
+            <div className="event-meta">
+              {[
+                [l.number, d.number],
+                [l.issued, eventDate(d.issued)],
+                [l.due, eventDate(d.due)],
+                ...d.fields.map((f) => [f.label, f.value]),
+              ].map(([label, value], i) =>
+                value ? (
+                  <React.Fragment key={i}>
+                    <span>{label}</span>
+                    <b>{value}</b>
+                  </React.Fragment>
+                ) : null,
+              )}
             </div>
-          )}
-          {fields(d.fields)}
+          </div>
+          {d.logo && <img src={d.logo} alt="Business logo" />}
         </div>
-      </div>
+      ) : (
+        <div className="paper-head keep">
+          <div>{d.logo ? <img src={d.logo} /> : <strong>{d.from.name}</strong>}</div>
+          <div>
+            <h1>{d.title}</h1>
+            <div>
+              {l.number} &nbsp; {d.number}
+            </div>
+            <div>
+              {l.issued} &nbsp; {dateLabel(d.issued)}
+            </div>
+            {d.due && (
+              <div>
+                {l.due} &nbsp; {dateLabel(d.due)}
+              </div>
+            )}
+            {fields(d.fields)}
+          </div>
+        </div>
+      )}
       <div className="pair">
-        <Party p={d.from} label={l.from} />
-        <Party p={d.to} label={l.to} />
+        <Party event={event} p={d.from} label={l.from} />
+        <Party event={event} p={d.to} label={l.to} />
       </div>
       {d.shipping && (
         <>
@@ -168,15 +216,22 @@ export function Document({ d, r, qr }) {
           IRN &nbsp; {d.irn} {d.irnQR && <img className="qr" src={d.irnQR} />}
         </div>
       )}
-      <table>
+      <table
+        className={
+          event && !tax && !d.itemDiscount && !cols.length && show('qty') && show('rate')
+            ? 'simple'
+            : ''
+        }
+      >
         <thead>
           <tr>
-            <th>{l.item}</th>
+            {event && <th className="serial" />}
+            <th className="product">{l.item}</th>
             {hasCode && <th>{l.code}</th>}
             {cols.map((c) => (
               <th key={c.id}>{c.label}</th>
             ))}
-            {show('qty') && <th>{l.qty}</th>}
+            {show('qty') && <th className="count">{l.qty}</th>}
             {show('rate') && (
               <th>
                 {l.rate}
@@ -191,7 +246,8 @@ export function Document({ d, r, qr }) {
         <tbody>
           {d.items.map((i, j) => (
             <tr key={i.id}>
-              <td>
+              {event && <td className="serial">{j + 1}.</td>}
+              <td className="product">
                 {i.photo && <img src={i.photo} />}
                 <b>{i.name || 'Item'}</b>
                 <div>{i.desc}</div>
@@ -205,7 +261,13 @@ export function Document({ d, r, qr }) {
                   {i.qty} {i.unit}
                 </td>
               )}
-              {show('rate') && <td>{fmt(i.rate)}</td>}
+              {show('rate') && (
+                <td>
+                  {event && Number.isInteger(Number(i.rate))
+                    ? fmt(i.rate).replace(/\.0+$/, '')
+                    : fmt(i.rate)}
+                </td>
+              )}
               {d.itemDiscount && <td>{fmt(r.rows[j].off)}</td>}
               {tax && show('tax') && (
                 <td>
@@ -221,9 +283,18 @@ export function Document({ d, r, qr }) {
       <div className="summary">
         <div>
           {d.words && (
-            <div className="keep">
-              <h4>{l.words}</h4>
-              {d.wordText || inWords(r.total, d.currency)}
+            <div className="keep words">
+              {event ? (
+                <>
+                  <b>{l.words} : </b>
+                  {(d.wordText || inWords(r.total, d.currency)).toUpperCase()}
+                </>
+              ) : (
+                <>
+                  <h4>{l.words}</h4>
+                  {d.wordText || inWords(r.total, d.currency)}
+                </>
+              )}
             </div>
           )}
           {fields(d.footerFields)}
@@ -233,20 +304,33 @@ export function Document({ d, r, qr }) {
             </div>
           )}
         </div>
-        <Totals d={d} r={r} />
+        <Totals d={d} r={r} compact={compact} />
       </div>
       {d.payment && (
         <section className="keep pay">
-          {qr && <img className="qr" src={qr} />}
-          <h4>{l.payment}</h4>
-          {Object.entries(d.bank).map(([key, val]) =>
-            val && key !== 'url' ? (
-              <div key={key}>
-                {key} &nbsp; {val}
-              </div>
-            ) : null,
+          {showScan ? (
+            <div className="event-upi">
+              <div>Scan to pay via UPI</div>
+              <span>{d.upiNote ?? upiNote}</span>
+              <img className="qr" src={qr} alt="UPI payment QR" />
+              <b>{d.bank['UPI ID']}</b>
+            </div>
+          ) : (
+            qr && <img className="qr" src={qr} />
           )}
-          {d.bank.url && /^https:\/\//i.test(d.bank.url) && <a href={d.bank.url}>{d.bank.url}</a>}
+          {(!event || bankRows.length > 0 || d.bank.url) && (
+            <div>
+              <h4>{l.payment}</h4>
+              {bankRows.map(([key, val]) => (
+                <div key={key}>
+                  {key} &nbsp; {val}
+                </div>
+              ))}
+              {d.bank.url && /^https:\/\//i.test(d.bank.url) && (
+                <a href={d.bank.url}>{d.bank.url}</a>
+              )}
+            </div>
+          )}
         </section>
       )}
       {['terms', 'notes', 'additional', 'contact'].map((k) =>
@@ -269,6 +353,7 @@ export function Document({ d, r, qr }) {
           <div>{l.signature}</div>
         </section>
       )}
+      {event && !d.footer && !d.signature && <div className="electronic">{electronicNote}</div>}
       {d.footer && <img className="letter keep" src={d.footer} />}
     </article>
   )
@@ -308,7 +393,9 @@ export async function createPDF(d) {
     const box = node.getBoundingClientRect()
     return { start: Math.floor(box.top - top), end: Math.ceil(box.bottom - top), node }
   })
-  const H = 1030
+  const event = d.style === 'Event'
+  const pageTop = event ? 842 : 806
+  const H = event ? 1076 : 1030
   const table = el.querySelector('table').getBoundingClientRect(),
     head = el.querySelector('thead')
   const repeatHeight = Math.ceil(head.getBoundingClientRect().height)
@@ -350,14 +437,14 @@ export async function createPDF(d) {
       }
       page.drawImage(repeatImage, {
         x: 0,
-        y: 806 - offset * 0.75,
+        y: pageTop - offset * 0.75,
         width: 595.5,
         height: offset * 0.75,
       })
     }
     page.drawImage(pic, {
       x: 0,
-      y: 806 - (end - y + offset) * 0.75,
+      y: pageTop - (end - y + offset) * 0.75,
       width: 595.5,
       height: (end - y) * 0.75,
     })
@@ -370,9 +457,9 @@ export async function createPDF(d) {
         Subtype: 'Link',
         Rect: [
           left * 0.75,
-          806 - (rect.bottom - top - y + offset) * 0.75,
+          pageTop - (rect.bottom - top - y + offset) * 0.75,
           (left + rect.width) * 0.75,
-          806 - (rect.top - top - y + offset) * 0.75,
+          pageTop - (rect.top - top - y + offset) * 0.75,
         ],
         Border: [0, 0, 0],
         A: {
@@ -386,6 +473,9 @@ export async function createPDF(d) {
         },
       })
       page.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(link)]))
+    }
+    if (event && end === el.offsetHeight && !d.footer && !d.signature) {
+      page.drawText(electronicNote, { x: 22, y: 15, size: 6.5 })
     }
     if (el.offsetHeight > H) page.drawText(String(pdf.getPageCount()), { x: 550, y: 17, size: 9 })
     y = end

@@ -20,6 +20,12 @@ Run `npm run build` and publish the contents of `dist/` at the root of the `gh-p
 
 See [the feature analysis](ANALYSIS.md) for implementation details, limitations and verification.
 
+## Event invoice
+
+Choose **Invoice design → Event** to use the purple template with numbered rows, two billing panels and a total in words. A fresh blank invoice starts with no tax when you select Event. Existing line items keep their tax settings. Choose **Use no tax** only if appropriate.
+
+Enter the event name below the dates. Add your own logo and phone numbers. For an outstanding INR invoice, enable **Show UPI & bank details** and enter your UPI ID. The payment QR uses the remaining balance. Edit the UPI note to reflect the applicable bank limits. An electronic document notice appears when no signature or custom footer is provided.
+
 ## Data handling
 
 Drafts, uploads, bank details and signatures stay in this browser's IndexedDB. Active document selection and saved formats use local storage. Anyone using the same browser profile and other sites under the same web origin may be able to access this data. Use a dedicated origin for sensitive billing data. Keep separate copies of important documents. Clearing browser data or changing the hosting origin will make previous records inaccessible from the app.

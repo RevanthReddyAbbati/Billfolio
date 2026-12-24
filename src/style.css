@@ -608,13 +608,13 @@ aside {
   justify-content: space-between;
 }
 .templates {
-  gap: 13px;
+  gap: 9px;
   margin: 10px 0 20px;
 }
 .templates button {
   flex: 1;
   flex-direction: column;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #526072;
   gap: 8px;
 }
@@ -1607,5 +1607,229 @@ dialog::backdrop {
   }
   .paper .summary {
     gap: 38px;
+  }
+}
+
+/* Event invoice, designed at A4 width for the preview, print and PDF renderer. */
+.event-fields,
+.event-settings {
+  margin-top: 16px;
+}
+.event-fields .custom {
+  margin-top: 10px;
+}
+.paper.Event {
+  position: relative;
+  padding: 23px 37px 0;
+  color: #202027;
+  font-size: 12.5px;
+  line-height: 19px;
+  letter-spacing: -0.18px;
+  --tint: #eeeaf8;
+}
+.paper.Event .paper-head {
+  border: 0;
+  padding: 0;
+  grid-template-columns: 1.4fr 1fr;
+  align-items: start;
+  margin-bottom: 24px;
+}
+.paper.Event h1,
+.paper.Event h4 {
+  color: var(--accent);
+  text-transform: none;
+  letter-spacing: -0.3px;
+  font: inherit;
+  font-weight: 400;
+}
+.paper.Event h1 {
+  font-size: 28px;
+  line-height: 35px;
+  margin-bottom: 14px;
+}
+.paper.Event .paper-head img {
+  width: auto;
+  height: auto;
+  max-width: 185px;
+  max-height: 82px;
+  margin: 6px 16px 0 0;
+  justify-self: end;
+  object-fit: contain;
+  object-position: top right;
+}
+.event-meta {
+  display: grid;
+  grid-template-columns: minmax(80px, max-content) 1fr;
+  gap: 10px 9px;
+}
+.event-meta span {
+  color: #53525b;
+  max-width: 150px;
+}
+.paper.Event b,
+.paper.Event strong {
+  font-weight: 550;
+  font-size: inherit;
+}
+.paper.Event .pair {
+  margin: 0 0 18px;
+  gap: 9px;
+}
+.paper.Event .pair > .keep {
+  min-height: 130px;
+  background: var(--tint);
+  border-radius: 5px;
+  padding: 14px;
+}
+.paper.Event h4 {
+  font-size: 18px;
+  line-height: 24px;
+  margin: 0 0 1px;
+}
+.paper.Event table {
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 19px;
+}
+.paper.Event > .keep:not(.paper-head) + table {
+  margin-top: 12px;
+}
+.paper.Event th,
+.paper.Event td {
+  text-align: center;
+  vertical-align: middle;
+  border: 0;
+  padding: 7px;
+}
+.paper.Event th {
+  font-weight: 550;
+  color: white;
+  background: var(--accent);
+  height: 35px;
+}
+.paper.Event td {
+  border-right: 1px solid #2921570a;
+}
+.paper.Event td:last-child {
+  border: 0;
+}
+.paper.Event tr:nth-child(odd) td {
+  background: var(--tint);
+}
+.paper.Event .serial {
+  width: 41px;
+  text-align: left;
+}
+.paper.Event .product {
+  text-align: left;
+}
+.paper.Event .product b {
+  font-weight: 400;
+}
+.paper.Event table.simple {
+  table-layout: fixed;
+}
+.paper.Event .simple th.product {
+  width: 51%;
+}
+.paper.Event .simple th.count {
+  width: 15%;
+}
+.paper.Event .simple th:nth-child(4) {
+  width: 12%;
+}
+.paper.Event .summary {
+  grid-template-columns: minmax(0, 1fr) 36.8%;
+  margin: 17px 0 0;
+  gap: 5.8%;
+}
+.paper.Event .words {
+  font-weight: 520;
+}
+.paper.Event .grand {
+  color: #202027;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  border-block: 1.5px solid #17171c;
+  padding: 5px 14px 5px 0;
+  margin: 7px 0 0;
+}
+.paper.Event .grand span {
+  font-weight: 550;
+}
+.paper.Event .pay {
+  display: flex;
+  align-items: start;
+  gap: 32px;
+  padding: 30px 0 10px;
+  border: none;
+}
+.event-upi {
+  width: 110px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--accent);
+}
+.event-upi span {
+  display: block;
+  color: #25252c;
+  font-size: 9.5px;
+  line-height: 18px;
+}
+.paper.Event .event-upi .qr {
+  float: none;
+  width: 96px;
+  display: block;
+  margin: 7px auto;
+}
+.event-upi b {
+  color: #202027;
+}
+.electronic {
+  display: none;
+}
+.scaled .paper.Event {
+  min-height: 1122px;
+  padding-bottom: 44px;
+}
+.scaled .electronic {
+  display: block;
+  position: absolute;
+  bottom: 16px;
+  left: 29px;
+  font-size: 8.5px;
+  letter-spacing: 0;
+}
+.paper.Event.bright :is(h1, h4, th, .event-upi) {
+  color: #212129;
+}
+@page eventSheet {
+  size: A4;
+  margin: 6mm 0;
+}
+@media print {
+  .paper.Event {
+    page: eventSheet;
+    padding-top: 0;
+  }
+  .paper.Event,
+  .scaled .paper.Event {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  .paper.Event .electronic {
+    display: block;
+    position: fixed;
+    bottom: -8px;
+    left: 29px;
+    font-size: 8.5px;
+    letter-spacing: 0;
   }
 }

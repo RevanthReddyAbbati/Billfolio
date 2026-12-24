@@ -1,3 +1,4 @@
+import { eventField, upiNote } from './event'
 import React, { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -129,6 +130,23 @@ function useQR(d, r) {
   }, [url])
   return qr
 }
+function EventFields({ d, set }) {
+  const current = d.fields.find(eventField)
+  const others = d.fields.filter((f) => f !== current)
+  function updateEvent(value) {
+    const field = { id: current?.id || uid(), label: 'Event', value }
+    set({ fields: [field, ...others] })
+  }
+  return (
+    <div className="event-fields">
+      <Field label="Event" placeholder="Event name" value={current?.value} onChange={updateEvent} />
+      <CustomFields
+        value={others}
+        onChange={(fields) => set({ fields: current ? [current, ...fields] : fields })}
+      />
+    </div>
+  )
+}
 function App() {
   const [d, replace] = useState(invoice),
     [history, load] = useState([]),
@@ -241,6 +259,16 @@ function App() {
         from: d.from,
         logo: d.logo,
         style: d.style,
+        ...(d.style === 'Event'
+          ? {
+              taxMode: d.taxMode,
+              taxRate: d.taxRate,
+              items: [{ ...doc.items[0], tax: d.taxRate }],
+              labels: { ...doc.labels, tax: d.labels.tax },
+              customTax: d.customTax,
+              upiNote: d.upiNote,
+            }
+          : {}),
         color: d.color,
         letterhead: d.letterhead,
         footer: d.footer,
@@ -465,7 +493,11 @@ function App() {
                     />
                     <DateInput label={l.due} {...bind('due')} />
                   </div>
-                  <CustomFields {...bind('fields')} />
+                  {d.style === 'Event' ? (
+                    <EventFields d={d} set={set} />
+                  ) : (
+                    <CustomFields {...bind('fields')} />
+                  )}
                 </div>
                 <div className="section billing pair">
                   {['from', 'to'].map((k, j) => (
@@ -474,6 +506,7 @@ function App() {
                       label={l[k]}
                       icon={j ? UserRound : Building2}
                       client={j === 1}
+                      showPhone={d.style === 'Event'}
                       p={d[k]}
                       change={(patch) => set({ [k]: { ...d[k], ...patch } })}
                       history={history.filter((x) => x.id !== d.id).map((x) => x[k])}
@@ -515,6 +548,39 @@ function App() {
                     Invoice design
                   </h2>
                   <Design d={d} set={set} />
+                  {d.style === 'Event' && (
+                    <div className="event-settings stack">
+                      {d.taxMode !== 'None' && (
+                        <>
+                          <p>
+                            This invoice includes tax. Switch to a four-column bill if tax does not
+                            apply.
+                          </p>
+                          <Button onClick={() => setTax(set, d, 'None')}>Use no tax</Button>
+                        </>
+                      )}
+                      {d.currency === 'INR' && (
+                        <>
+                          <Toggle label="Show UPI & bank details" {...bind('payment')} />
+                          {d.payment && (
+                            <>
+                              <Field
+                                label="UPI ID for QR code"
+                                value={d.bank['UPI ID']}
+                                placeholder="name@bank"
+                                onChange={(v) => set({ bank: { ...d.bank, 'UPI ID': v } })}
+                              />
+                              <Field
+                                label="UPI note"
+                                value={d.upiNote ?? upiNote}
+                                onChange={(v) => set({ upiNote: v })}
+                              />
+                            </>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                   <Button
                     className="sidefoot"
                     icon={LayoutTemplate}
