@@ -101,3 +101,40 @@ test('invalid inclusive tax stays editable and blocks export', () => {
   d.items[0].tax = -100
   assert.match(validate(d, calculate(d)), /cannot be negative/)
 })
+import { pdfName, defaultFiles, fileError } from '../src/files.js'
+import { nextNumber } from '../src/model.js'
+test('PDF filenames combine the invoice number, seller and client safely', () => {
+  const d = base()
+  d.number = '128'
+  d.from.name = 'Luna’Ink'
+  d.to.name = 'Pixel Esports'
+  assert.equal(pdfName(d), 'invoice-128-lunaink-pixel-esports.pdf')
+  assert.equal(
+    pdfName(d, {
+      ...defaultFiles,
+      pattern: '{Billed_to_name}-{invoice_number}',
+      separator: '_',
+      lower: false,
+    }),
+    'Pixel_Esports_128.pdf',
+  )
+  assert.ok(fileError('{invalid}'))
+  assert.equal(fileError(defaultFiles.pattern), '')
+})
+test('number sequencing follows the issued series and skips drafts', () => {
+  assert.equal(nextNumber([]), 'INV-001')
+  assert.equal(nextNumber([], '128'), '129')
+  assert.equal(
+    nextNumber([{ number: 'INV-009', status: 'Issued' }, { number: 'INV-010' }]),
+    'INV-011',
+  )
+  assert.equal(nextNumber([{ number: '129' }], '128'), '130')
+  assert.equal(nextNumber([], 'FY26/0009-A'), 'FY26/0010-A')
+  assert.equal(
+    nextNumber([
+      { number: '500', time: 100 },
+      { number: '128', status: 'Issued', time: 5 },
+    ]),
+    '129',
+  )
+})

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   X,
   CalendarDays,
+  ContactRound,
+  Save,
   ChevronDown,
   Plus,
   Upload,
@@ -227,8 +229,23 @@ export function Party({
   icon: Icon,
   same,
   history = [],
+  chooseClient,
+  saveClient,
+  known,
 }) {
-  const [more, setMore] = useState(!!(p.phone || p.state || p.gstin || p.fields.length))
+  const hasExtra = !!(
+    (!showPhone && p.phone) ||
+    p.city ||
+    p.postcode ||
+    p.state ||
+    p.pan ||
+    p.gstin ||
+    p.fields.length
+  )
+  const [more, setMore] = useState(hasExtra)
+  useEffect(() => {
+    if (hasExtra) setMore(true)
+  }, [hasExtra])
   const bind = bindings(p, change)
   const saved = Array.from(new Map(history.filter((x) => x.name).map((x) => [x.name, x])).values())
   const id = React.useId()
@@ -237,6 +254,11 @@ export function Party({
       <h3>
         <Icon size={19} />
         {label}
+        {chooseClient && (
+          <Button icon={ContactRound} className="link pick" onClick={chooseClient}>
+            Select client
+          </Button>
+        )}
       </h3>
       {shipping && <Toggle label="Same as billing address" {...same} />}
       {!same?.value && (
@@ -281,9 +303,20 @@ export function Party({
               <CustomFields {...bind('fields')} />
             </>
           )}
-          <Button className="link" icon={more ? ChevronDown : Plus} onClick={() => setMore(!more)}>
-            {more ? 'Show less' : 'Add more details'}
-          </Button>
+          <div className="between party-links">
+            <Button
+              className="link"
+              icon={more ? ChevronDown : Plus}
+              onClick={() => setMore(!more)}
+            >
+              {more ? 'Show less' : 'Add more details'}
+            </Button>
+            {saveClient && p.name.trim() && (
+              <Button className="link" icon={Save} onClick={saveClient}>
+                {known ? 'Update client' : 'Save client'}
+              </Button>
+            )}
+          </div>
         </>
       )}
     </div>

@@ -78,3 +78,50 @@ export function reminder(d) {
     filename(d) + '-reminder.ics',
   )
 }
+
+// Keep the address book independent of the invoice snapshots and older open tabs.
+let clientsDB
+async function directory() {
+  if (!clientsDB)
+    clientsDB = new Promise((resolve, reject) => {
+      const op = indexedDB.open('billfolio-directory', 1)
+      op.onupgradeneeded = () => op.result.createObjectStore('clients', { keyPath: 'id' })
+      op.onsuccess = () => resolve(op.result)
+      op.onerror = () => reject(op.error)
+    })
+  return clientsDB
+}
+export const clientKey = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+export async function clientRecords(method, value) {
+  const db = await directory()
+  const tx = db.transaction('clients', method === 'getAll' ? 'readonly' : 'readwrite')
+  const store = tx.objectStore('clients')
+  return new Promise((resolve, reject) => {
+    const request = store[method](value)
+    tx.oncomplete = () => resolve(request.result)
+    tx.onabort = () => reject(tx.error)
+  })
+}
+export async function initClients(invoices) {
+  const existing = await clientRecords('getAll')
+  if (localStorage.getItem('billfolio-clients-imported')) return existing
+  const names = new Set(existing.map((c) => clientKey(c.name)))
+  const added = []
+  for (const { to } of invoices) {
+    const key = clientKey(to.name)
+    if (!key || names.has(key)) continue
+    const client = { ...to, id: uid(), name: to.name.trim() }
+    names.add(key)
+    added.push(client)
+  }
+  await Promise.all(added.map((c) => clientRecords('put', c)))
+  localStorage.setItem('billfolio-clients-imported', 'yes')
+  return [...existing, ...added]
+}
+export function lastIssued() {
+  try {
+    return localStorage.getItem('billfolio-last-issued') || ''
+  } catch {
+    return ''
+  }
+}

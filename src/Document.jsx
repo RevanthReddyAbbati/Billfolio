@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useState } from 'react'
 import { electronicNote, eventLabels, eventDate, upiNote } from './event'
 import { money, inWords, dateLabel, gstMode, defaults } from './model'
-import { bytes, filename } from './storage'
+import { bytes } from './storage'
+import { pdfName } from './files'
 export function Totals({ d, r, compact = false }) {
   const fmt = (v) => money(v, d.currency)
   return (
@@ -376,7 +377,7 @@ export function Scaled({ children }) {
     </div>
   )
 }
-export async function createPDF(d) {
+export async function createPDF(d, name = pdfName(d)) {
   const [{ default: capture }, { PDFDocument, PDFName, PDFHexString }] = await Promise.all([
     import('html2canvas'),
     import('pdf-lib'),
@@ -481,5 +482,5 @@ export async function createPDF(d) {
     y = end
   }
   for (const f of d.files) await pdf.attach(bytes(f.data), f.name, { mimeType: f.type })
-  return new File([await pdf.save()], filename(d) + '.pdf', { type: 'application/pdf' })
+  return new File([await pdf.save()], name, { type: 'application/pdf' })
 }

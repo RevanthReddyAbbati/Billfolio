@@ -339,13 +339,28 @@ function dayFromLocal(date) {
     String(date.getDate()).padStart(2, '0'),
   ].join('-')
 }
-export const numbering = (list) =>
-  Math.max(0, ...list.map((x) => Number(x.number.match(/^INV-(\d{1,12})$/)?.[1] || 0))) + 1
+// Increment the last numeric group, retaining the issuer's prefix, padding and suffix.
+export function incrementNumber(value) {
+  const match = value.trim().match(/^(.*?)([0-9]+)([^0-9]*)$/u)
+  if (!match) return value.trim() + '-001'
+  const [, prefix, n, suffix] = match
+  return prefix + (BigInt(n) + 1n).toString().padStart(n.length, '0') + suffix
+}
+export function nextNumber(list, lastIssued = '') {
+  const used = new Set(list.map((d) => d.number.trim().toLowerCase()))
+  const recent = list
+    .filter((d) => d.number.trim())
+    .sort((a, b) => (b.generatedAt || b.time || 0) - (a.generatedAt || a.time || 0))
+  const base = lastIssued || recent.find((d) => d.status === 'Issued')?.number || recent[0]?.number
+  let number = base ? incrementNumber(base) : 'INV-001'
+  while (used.has(number.toLowerCase())) number = incrementNumber(number)
+  return number
+}
 // A recurrence produces drafts locally. Existing issues remain unchanged.
-export function dueDrafts(list, today = day()) {
+export function dueDrafts(list, today = day(), lastIssued = '') {
   const result = [],
     seen = new Set(list.map((x) => x.id))
-  let n = numbering(list)
+  let number = nextNumber(list, lastIssued)
   for (const d of list) {
     if (!d.frequency || !d.next || !d.issued) continue
     let date = d.lastRepeat ? nextDate(d.lastRepeat, d.frequency, Number(d.next.slice(-2))) : d.next
@@ -357,8 +372,11 @@ export function dueDrafts(list, today = day()) {
           ...d,
           id,
           series: d.id,
+          pendingClient: false,
           lastRepeat: '',
-          number: invoice(n++).number,
+          number,
+          generatedAt: 0,
+          generatedNumber: '',
           issued: date,
           due: d.due ? day(days, date) : '',
           next: '',
@@ -370,6 +388,7 @@ export function dueDrafts(list, today = day()) {
           time: Date.now(),
         })
         seen.add(id)
+        number = nextNumber([...list, ...result], number)
       }
       date = nextDate(date, d.frequency, Number(d.next.slice(-2)))
     }
